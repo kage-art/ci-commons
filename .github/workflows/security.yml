@@ -1,0 +1,96 @@
+name: Reusable Security Scanning
+
+on:
+  workflow_call:
+    inputs:
+      enable-gitleaks:
+        description: Scan commits for leaked secrets with Gitleaks
+        type: boolean
+        required: false
+        default: true
+      enable-dependency-review:
+        description: Run GitHub Dependency Review on pull requests
+        type: boolean
+        required: false
+        default: true
+      enable-codeql:
+        description: Run CodeQL static analysis (enable when Code Scanning is active on repo)
+        type: boolean
+        required: false
+        default: false
+      codeql-language:
+        description: CodeQL language (javascript-typescript, python, go, java-kotlin, csharp, cpp, ruby)
+        type: string
+        required: false
+        default: "javascript-typescript"
+    secrets:
+      GITLEAKS_LICENSE:
+        description: Optional Gitleaks license key (required only for GitHub organizations)
+        required: false
+
+permissions: {}
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    if: inputs.enable-gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  dependency-review:
+    name: Dependency Review
+    if: inputs.enable-dependency-review && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Dependency Review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  codeql:
+    name: CodeQL Analysis
+    if: inputs.enable-codeql
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ inputs.codeql-language }}
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ inputs.codeql-language }}"

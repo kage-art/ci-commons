@@ -1,0 +1,25 @@
+name: Python CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: python-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    uses: kage-art/ci-commons/.github/workflows/python-ci.yml@main
+    permissions:
+      contents: read
+    with:
+      python-version: "3.12"
+      run-ruff: true
+      run-mypy: true
+      run-pytest: true

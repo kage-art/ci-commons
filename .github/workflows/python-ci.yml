@@ -1,0 +1,121 @@
+name: Reusable Python CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Subdirectory containing pyproject.toml or requirements.txt
+        type: string
+        required: false
+        default: "."
+      python-version:
+        description: Python version to install
+        type: string
+        required: false
+        default: "3.12"
+      run-ruff:
+        description: Run ruff lint & format check
+        type: boolean
+        required: false
+        default: true
+      run-mypy:
+        description: Run mypy if configured in pyproject.toml or mypy.ini
+        type: boolean
+        required: false
+        default: true
+      run-pytest:
+        description: Run pytest if test files exist
+        type: boolean
+        required: false
+        default: true
+      run-build:
+        description: Build wheel/sdist if pyproject.toml declares a build-system
+        type: boolean
+        required: false
+        default: false
+      extra-install-args:
+        description: Additional pip install arguments (e.g. ".[dev]")
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  python-ci:
+    name: Python CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: "pip"
+
+      - name: Install dependencies
+        env:
+          EXTRA_ARGS: ${{ inputs.extra-install-args }}
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          if [[ -f "requirements.txt" ]]; then
+            pip install -r requirements.txt
+          fi
+          if [[ -f "requirements-dev.txt" ]]; then
+            pip install -r requirements-dev.txt
+          fi
+          if [[ -n "$EXTRA_ARGS" ]]; then
+            # shellcheck disable=SC2086
+            pip install $EXTRA_ARGS
+          elif [[ -f "pyproject.toml" ]]; then
+            pip install -e . || pip install .
+          fi
+          pip install ruff pytest mypy build
+
+      - name: Run Ruff lint
+        if: inputs.run-ruff
+        run: |
+          set -euo pipefail
+          ruff check .
+
+      - name: Run Mypy typecheck
+        if: inputs.run-mypy
+        run: |
+          set -euo pipefail
+          if [[ -f "mypy.ini" ]] || ( [[ -f "pyproject.toml" ]] && grep -q "\[tool\.mypy\]" pyproject.toml ); then
+            mypy .
+          else
+            echo "Skipping mypy (no [tool.mypy] or mypy.ini configured)."
+          fi
+
+      - name: Run Pytest
+        if: inputs.run-pytest
+        run: |
+          set -euo pipefail
+          if find . -maxdepth 4 \( -name "test_*.py" -o -name "*_test.py" \) -not -path "./.venv/*" | grep -q .; then
+            pytest -v
+          else
+            echo "Skipping pytest (no test files discovered)."
+          fi
+
+      - name: Build package
+        if: inputs.run-build
+        run: |
+          set -euo pipefail
+          if [[ -f "pyproject.toml" ]] && grep -q "\[build-system\]" pyproject.toml; then
+            python -m build
+          else
+            echo "Skipping build (no [build-system] in pyproject.toml)."
+          fi

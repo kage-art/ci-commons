@@ -1,0 +1,49 @@
+name: Reusable Automated Release
+
+on:
+  workflow_call:
+    inputs:
+      generate-release-notes:
+        description: Automatically generate release notes from commits and PRs
+        type: boolean
+        required: false
+        default: true
+      prerelease:
+        description: Mark the GitHub Release as a pre-release
+        type: boolean
+        required: false
+        default: false
+      draft:
+        description: Create the GitHub Release as a draft
+        type: boolean
+        required: false
+        default: false
+      files:
+        description: Optional glob pattern of files to attach as release assets
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          generate_release_notes: ${{ inputs.generate-release-notes }}
+          prerelease: ${{ inputs.prerelease }}
+          draft: ${{ inputs.draft }}
+          files: ${{ inputs.files }}

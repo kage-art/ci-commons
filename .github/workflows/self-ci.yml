@@ -1,0 +1,128 @@
+name: Self CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: self-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-workflows:
+    name: Validate Workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Python validators
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install pyyaml yamllint
+
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          base_url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          curl -fsSL "${base_url}/${archive}" -o "/tmp/${archive}"
+          curl -fsSL "${base_url}/actionlint_${ACTIONLINT_VERSION}_checksums.txt" -o /tmp/actionlint_checksums.txt
+          (cd /tmp && grep " ${archive}\$" actionlint_checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin actionlint
+          actionlint -version
+
+      - name: Run actionlint on workflows
+        run: |
+          set -euo pipefail
+          actionlint -color .github/workflows/*.yml
+
+      - name: Run yamllint on workflows and templates
+        run: |
+          set -euo pipefail
+          yamllint -d "{extends: relaxed, rules: {line-length: {max: 160}}}" .github/workflows templates .github/dependabot.yml
+
+      - name: Run workflow hardening audit
+        run: |
+          set -euo pipefail
+          python scripts/verify-hardening.py .github/workflows
+
+  test-scripts:
+    name: Test Bootstrap Scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Syntax check and smoke test bootstrap-ci.sh
+        run: |
+          set -euo pipefail
+          bash -n scripts/bootstrap-ci.sh
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          bash scripts/bootstrap-ci.sh "$tmp" auto --security --release --dependabot --ref v1
+          test -f "$tmp/.github/workflows/ci.yml"
+          test -f "$tmp/.github/workflows/security.yml"
+          test -f "$tmp/.github/workflows/release.yml"
+          test -f "$tmp/.github/dependabot.yml"
+          grep -q "@v1" "$tmp/.github/workflows/ci.yml"
+          echo "bootstrap-ci.sh smoke test passed."
+
+      - name: Validate bootstrap-ci.ps1 syntax (PowerShell Core)
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "scripts/bootstrap-ci.ps1"),
+            [ref]$null,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("ci-commons-" + [guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+          try {
+            & ./scripts/bootstrap-ci.ps1 -TargetRepo $tmp -Profile node -IncludeSecurity -IncludeDependabot -Ref v1
+            if (-not (Test-Path "$tmp/.github/workflows/ci.yml")) { throw "Missing ci.yml" }
+            if (-not (Test-Path "$tmp/.github/workflows/security.yml")) { throw "Missing security.yml" }
+            if (-not (Test-Path "$tmp/.github/dependabot.yml")) { throw "Missing dependabot.yml" }
+            Write-Host "bootstrap-ci.ps1 smoke test passed."
+          } finally {
+            Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+          }

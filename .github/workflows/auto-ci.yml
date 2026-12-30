@@ -1,0 +1,127 @@
+name: Reusable Auto-Detect CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version when package.json is detected
+        type: string
+        required: false
+        default: "22"
+      python-version:
+        description: Python version when pyproject.toml or requirements.txt is detected
+        type: string
+        required: false
+        default: "3.12"
+      run-security:
+        description: Run Gitleaks and Dependency Review security checks
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+jobs:
+  detect:
+    name: Detect Project Stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      has_node: ${{ steps.scan.outputs.has_node }}
+      has_python: ${{ steps.scan.outputs.has_python }}
+      has_go: ${{ steps.scan.outputs.has_go }}
+      has_rust: ${{ steps.scan.outputs.has_rust }}
+      has_html: ${{ steps.scan.outputs.has_html }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect stacks
+        id: scan
+        run: |
+          set -euo pipefail
+          has_node=false; has_python=false; has_go=false; has_rust=false; has_html=false
+          [[ -f "package.json" ]] && has_node=true
+          [[ -f "pyproject.toml" || -f "requirements.txt" || -f "setup.py" ]] && has_python=true
+          [[ -f "go.mod" ]] && has_go=true
+          [[ -f "Cargo.toml" ]] && has_rust=true
+          if [[ "$has_node" == "false" && "$has_python" == "false" && "$has_go" == "false" && "$has_rust" == "false" ]]; then
+            find . -maxdepth 2 -name "*.html" -not -path "./.git/*" | grep -q . && has_html=true
+          fi
+          {
+            echo "has_node=$has_node"
+            echo "has_python=$has_python"
+            echo "has_go=$has_go"
+            echo "has_rust=$has_rust"
+            echo "has_html=$has_html"
+          } >> "$GITHUB_OUTPUT"
+          echo "Detected: node=$has_node python=$has_python go=$has_go rust=$has_rust html=$has_html"
+
+  node:
+    name: Node.js
+    needs: detect
+    if: needs.detect.outputs.has_node == 'true'
+    uses: kage-art/ci-commons/.github/workflows/node-ci.yml@main
+    with:
+      node-version: ${{ inputs.node-version }}
+
+  python:
+    name: Python
+    needs: detect
+    if: needs.detect.outputs.has_python == 'true'
+    uses: kage-art/ci-commons/.github/workflows/python-ci.yml@main
+    with:
+      python-version: ${{ inputs.python-version }}
+
+  go:
+    name: Go
+    needs: detect
+    if: needs.detect.outputs.has_go == 'true'
+    uses: kage-art/ci-commons/.github/workflows/go-ci.yml@main
+
+  rust:
+    name: Rust
+    needs: detect
+    if: needs.detect.outputs.has_rust == 'true'
+    uses: kage-art/ci-commons/.github/workflows/rust-ci.yml@main
+
+  static-html:
+    name: Static HTML Check
+    needs: detect
+    if: needs.detect.outputs.has_html == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify HTML files exist and are non-empty
+        run: |
+          set -euo pipefail
+          found=0
+          while IFS= read -r -d '' file; do
+            found=$((found + 1))
+            if [[ ! -s "$file" ]]; then
+              echo "ERROR: empty HTML file: $file" >&2
+              exit 1
+            fi
+          done < <(find . -maxdepth 3 -name "*.html" -not -path "./.git/*" -print0)
+          if [[ "$found" -eq 0 ]]; then
+            echo "ERROR: no HTML files found" >&2
+            exit 1
+          fi
+          echo "Verified $found HTML file(s)."
+
+  security:
+    name: Security
+    if: inputs.run-security
+    uses: kage-art/ci-commons/.github/workflows/security.yml@main
+    secrets: inherit

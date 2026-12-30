@@ -1,0 +1,16 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+jobs:
+  release:
+    uses: kage-art/ci-commons/.github/workflows/release.yml@main
+    permissions:
+      contents: write
+    with:
+      generate-release-notes: true
