@@ -1,6 +1,20 @@
 # ci-commons
 
-Reusable, SHA-pinned GitHub Actions CI/CD pipelines you can drop into **any repository** in under a minute.
+Reusable, SHA-pinned GitHub Actions CI/CD pipelines you can manage and roll out to **any repository from one single browser tab**.
+
+## One-Click Control Center (Single Browser)
+
+No need to open every repo individually:
+
+1. **One-time secret setup:** Create a [fine-grained PAT](https://github.com/settings/tokens?type=beta) scoped to your repos with **Contents (Read & write)**, **Pull requests (Read & write)**, **Workflows (Read & write)** (plus **Administration (Read & write)** if you want automatic branch protection). Save it once as repository secret **`CI_ROLLOUT_TOKEN`** in [Actions Secrets](https://github.com/kage-art/ci-commons/settings/secrets/actions/new).
+2. **One-click Actions rollout:** Open [Actions → Rollout CI/CD to Repos → Run workflow](https://github.com/kage-art/ci-commons/actions/workflows/rollout.yml) and pick:
+   - `manifest` (sync every enabled entry in `repos.json`)
+   - `single` (one specific `owner/repo`)
+   - `all-missing` (every non-archived repo you own without workflows)
+   - `all` (every non-archived repo you own)
+   Leave `dry_run` checked first to preview the summary table, then uncheck to open PRs (or push directly).
+3. **Config-as-code auto-sync:** Edit [`repos.json`](repos.json) in the GitHub web editor, flip `"enabled": true` on any repo, and commit to `main` — `rollout.yml` automatically rolls out your changes across every enabled repo.
+4. **Control Center page:** Enable GitHub Pages on `docs/` (or open [`docs/index.html`](docs/index.html)) for one-click links and an interactive snippet/config generator.
 
 ## Quick Start (One File)
 
@@ -51,6 +65,7 @@ Profiles: `auto`, `node`, `python`, `pages`, `docker`, `release`.
 
 | Workflow | Purpose | Key Inputs |
 | --- | --- | --- |
+| `rollout.yml` | One-click browser dispatcher + `repos.json` auto-sync across repos | `target_mode`, `target_repo`, `profile`, `include_security`, `include_release`, `include_dependabot`, `apply_branch_protection`, `delivery_mode`, `ref`, `dry_run` |
 | `auto-ci.yml` | Auto-detects Node/TS, Python, Go, Rust, or HTML and dispatches matching CI + security | `node-version`, `python-version`, `run-security` |
 | `node-ci.yml` | Node.js / TS with auto-detected `npm`, `pnpm`, `yarn`, or `bun` | `working-directory`, `node-version`, `package-manager`, `run-lint`, `run-typecheck`, `run-test`, `run-build` |
 | `python-ci.yml` | Python with `ruff`, `mypy`, `pytest`, and optional package build | `working-directory`, `python-version`, `run-ruff`, `run-mypy`, `run-pytest`, `run-build`, `extra-install-args` |
@@ -83,6 +98,7 @@ Validate locally before committing:
 
 ```bash
 python scripts/verify-hardening.py .github/workflows
+python scripts/rollout.py --validate-manifest-only
 python -m unittest discover -s tests -v
 ```
 

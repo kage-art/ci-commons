@@ -65,6 +65,11 @@ jobs:
           set -euo pipefail
           python scripts/verify-hardening.py .github/workflows
 
+      - name: Validate repos.json manifest
+        run: |
+          set -euo pipefail
+          python scripts/rollout.py --validate-manifest-only
+
   test-scripts:
     name: Test Bootstrap Scripts
     runs-on: ubuntu-latest
