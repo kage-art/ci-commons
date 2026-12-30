@@ -1,0 +1,22 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pages:
+    uses: kage-art/ci-commons/.github/workflows/static-pages.yml@main
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      publish-dir: "."
+      # Uncomment if your site requires a build step:
+      # build-command: "npm ci && npm run build"

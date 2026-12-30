@@ -1,0 +1,72 @@
+name: Reusable Go CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Subdirectory containing go.mod
+        type: string
+        required: false
+        default: "."
+      go-version:
+        description: Go version to install
+        type: string
+        required: false
+        default: "stable"
+      run-race:
+        description: Enable race detector on go test
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+jobs:
+  go-ci:
+    name: Go CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache-dependency-path: ${{ format('{0}/go.sum', inputs.working-directory) }}
+
+      - name: Check formatting
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run tests
+        env:
+          USE_RACE: ${{ inputs.run-race }}
+        run: |
+          set -euo pipefail
+          if [[ "$USE_RACE" == "true" ]]; then
+            go test -race ./...
+          else
+            go test ./...
+          fi
+
+      - name: Build
+        run: go build ./...

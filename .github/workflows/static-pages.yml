@@ -1,0 +1,102 @@
+name: Reusable Static Site & GitHub Pages Deploy
+
+on:
+  workflow_call:
+    inputs:
+      publish-dir:
+        description: Directory to publish to GitHub Pages
+        type: string
+        required: false
+        default: "."
+      build-command:
+        description: Optional build command to run before publishing
+        type: string
+        required: false
+        default: ""
+      node-version:
+        description: Node.js version if build-command is provided
+        type: string
+        required: false
+        default: "22"
+      validate-html:
+        description: Run lightweight HTML existence and syntax check
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: pages-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Validate Site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js (when build command is set)
+        if: inputs.build-command != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Run build command
+        if: inputs.build-command != ''
+        env:
+          BUILD_CMD: ${{ inputs.build-command }}
+        run: |
+          set -euo pipefail
+          bash -c "$BUILD_CMD"
+
+      - name: Validate publish directory
+        if: inputs.validate-html
+        env:
+          PUBLISH_DIR: ${{ inputs.publish-dir }}
+        run: |
+          set -euo pipefail
+          if [[ ! -d "$PUBLISH_DIR" ]]; then
+            echo "ERROR: publish directory does not exist: $PUBLISH_DIR" >&2
+            exit 1
+          fi
+          html_count="$(find "$PUBLISH_DIR" -maxdepth 3 -name "*.html" | wc -l | tr -d ' ')"
+          if [[ "$html_count" -eq 0 ]]; then
+            echo "ERROR: no HTML files found in $PUBLISH_DIR" >&2
+            exit 1
+          fi
+          echo "Found $html_count HTML file(s) in $PUBLISH_DIR."
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ inputs.publish-dir }}
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

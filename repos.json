@@ -1,0 +1,58 @@
+{
+  "owner": "kage-art",
+  "defaults": {
+    "ref": "main",
+    "mode": "pr",
+    "security": true,
+    "release": false,
+    "dependabot": true,
+    "branch_protection": false
+  },
+  "repos": [
+    {
+      "name": "kage-art/VaporLink",
+      "profile": "node",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/Roadmap",
+      "profile": "node",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/anime",
+      "profile": "node",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/UIUXFOR-CALI",
+      "profile": "python",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/antigravity-awesome-skills",
+      "profile": "python",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/kage-art.github.io",
+      "profile": "pages",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/phytolux",
+      "profile": "pages",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/low-price-luxury",
+      "profile": "pages",
+      "enabled": false
+    },
+    {
+      "name": "kage-art/awesome-agent-skills",
+      "profile": "auto",
+      "enabled": false
+    }
+  ]
+}

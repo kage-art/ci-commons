@@ -1,0 +1,80 @@
+name: Reusable PR Hygiene
+
+on:
+  workflow_call:
+    inputs:
+      require-semantic-title:
+        description: Enforce Conventional Commits format on pull request titles
+        type: boolean
+        required: false
+        default: true
+      validate-json:
+        description: Validate syntax of JSON files in the repository
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+jobs:
+  pr-title:
+    name: Semantic PR Title
+    if: inputs.require-semantic-title && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Validate PR title
+        uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6.1.5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+
+  json-lint:
+    name: Validate JSON Syntax
+    if: inputs.validate-json
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Parse all tracked JSON files
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, subprocess, sys
+          files = subprocess.check_output(["git", "ls-files", "*.json"], text=True).splitlines()
+          errors = []
+          for f in files:
+              if f.endswith(("tsconfig.json", "tsconfig.app.json", "tsconfig.node.json")) or "/.vscode/" in f:
+                  continue
+              try:
+                  with open(f, encoding="utf-8") as fh:
+                      json.load(fh)
+              except Exception as exc:
+                  errors.append(f"{f}: {exc}")
+          if errors:
+              print("Invalid JSON files:", file=sys.stderr)
+              for err in errors:
+                  print(f"  - {err}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Validated {len(files)} JSON file(s).")
+          PY

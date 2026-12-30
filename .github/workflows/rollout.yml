@@ -1,0 +1,134 @@
+name: Rollout CI/CD to Repos
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "repos.json"
+  workflow_dispatch:
+    inputs:
+      target_mode:
+        description: Which repositories to update
+        type: choice
+        required: true
+        default: manifest
+        options:
+          - manifest
+          - single
+          - all-missing
+          - all
+      target_repo:
+        description: Repository (owner/repo) when target_mode is "single"
+        type: string
+        required: false
+        default: ""
+      profile:
+        description: Pipeline profile (used for single, all-missing, all)
+        type: choice
+        required: true
+        default: auto
+        options:
+          - auto
+          - node
+          - python
+          - pages
+          - docker
+          - release
+      include_security:
+        description: Add security.yml (Gitleaks + Dependency Review)
+        type: boolean
+        required: true
+        default: true
+      include_release:
+        description: Add release.yml (automated GitHub Releases on tags)
+        type: boolean
+        required: true
+        default: false
+      include_dependabot:
+        description: Add .github/dependabot.yml for weekly action updates
+        type: boolean
+        required: true
+        default: true
+      apply_branch_protection:
+        description: Apply baseline branch protection rules to default branch
+        type: boolean
+        required: true
+        default: false
+      delivery_mode:
+        description: Open a PR per repo (safer) or push directly to default branch
+        type: choice
+        required: true
+        default: pr
+        options:
+          - pr
+          - direct
+      ref:
+        description: ci-commons ref to pin in generated workflows (main, v1, or SHA)
+        type: string
+        required: true
+        default: "main"
+      dry_run:
+        description: Preview changes only without writing to target repositories
+        type: boolean
+        required: true
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: rollout-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rollout:
+    name: Rollout Pipelines
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout ci-commons
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Run centralized rollout
+        env:
+          CI_ROLLOUT_TOKEN: ${{ secrets.CI_ROLLOUT_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_MODE: ${{ inputs.target_mode }}
+          TARGET_REPO: ${{ inputs.target_repo }}
+          PROFILE: ${{ inputs.profile }}
+          INCLUDE_SECURITY: ${{ inputs.include_security }}
+          INCLUDE_RELEASE: ${{ inputs.include_release }}
+          INCLUDE_DEPENDABOT: ${{ inputs.include_dependabot }}
+          BRANCH_PROTECTION: ${{ inputs.apply_branch_protection }}
+          DELIVERY_MODE: ${{ inputs.delivery_mode }}
+          REF: ${{ inputs.ref }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            python scripts/rollout.py --target-mode manifest --apply
+            exit 0
+          fi
+
+          args=(
+            "--target-mode" "$TARGET_MODE"
+            "--profile" "$PROFILE"
+            "--mode" "$DELIVERY_MODE"
+            "--ref" "$REF"
+          )
+          [[ -n "$TARGET_REPO" ]] && args+=("--repo" "$TARGET_REPO")
+          [[ "$INCLUDE_SECURITY" == "true" ]] && args+=("--security")
+          [[ "$INCLUDE_RELEASE" == "true" ]] && args+=("--release")
+          [[ "$INCLUDE_DEPENDABOT" == "true" ]] && args+=("--dependabot")
+          [[ "$BRANCH_PROTECTION" == "true" ]] && args+=("--branch-protection")
+          [[ "$DRY_RUN" != "true" ]] && args+=("--apply")
+
+          python scripts/rollout.py "${args[@]}"

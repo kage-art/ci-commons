@@ -1,0 +1,23 @@
+name: Node.js CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: node-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    uses: kage-art/ci-commons/.github/workflows/node-ci.yml@main
+    permissions:
+      contents: read
+    with:
+      node-version: "22"
+      package-manager: "auto"

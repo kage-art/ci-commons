@@ -1,0 +1,195 @@
+name: Reusable Node.js / TypeScript CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Subdirectory containing package.json
+        type: string
+        required: false
+        default: "."
+      node-version:
+        description: Node.js version (ignored if node-version-file is set and present)
+        type: string
+        required: false
+        default: "22"
+      node-version-file:
+        description: Optional path to .nvmrc or .node-version relative to working-directory
+        type: string
+        required: false
+        default: ""
+      package-manager:
+        description: Package manager (auto, npm, pnpm, yarn, bun)
+        type: string
+        required: false
+        default: "auto"
+      run-lint:
+        description: Run `lint` script if defined in package.json
+        type: boolean
+        required: false
+        default: true
+      run-typecheck:
+        description: Run `typecheck` script if defined in package.json
+        type: boolean
+        required: false
+        default: true
+      run-test:
+        description: Run `test` script if defined in package.json
+        type: boolean
+        required: false
+        default: true
+      run-build:
+        description: Run `build` script if defined in package.json
+        type: boolean
+        required: false
+        default: true
+      lint-script:
+        description: Override script name for lint
+        type: string
+        required: false
+        default: "lint"
+      typecheck-script:
+        description: Override script name for typecheck
+        type: string
+        required: false
+        default: "typecheck"
+      test-script:
+        description: Override script name for test
+        type: string
+        required: false
+        default: "test"
+      build-script:
+        description: Override script name for build
+        type: string
+        required: false
+        default: "build"
+
+permissions: {}
+
+jobs:
+  node-ci:
+    name: Node.js CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect package manager
+        id: pm
+        env:
+          REQ_PM: ${{ inputs.package-manager }}
+        run: |
+          set -euo pipefail
+          pm="$REQ_PM"
+          if [[ "$pm" == "auto" ]]; then
+            if [[ -f "bun.lockb" || -f "bun.lock" ]]; then
+              pm="bun"
+            elif [[ -f "pnpm-lock.yaml" ]]; then
+              pm="pnpm"
+            elif [[ -f "yarn.lock" ]]; then
+              pm="yarn"
+            else
+              pm="npm"
+            fi
+          fi
+          case "$pm" in
+            npm|pnpm|yarn|bun) ;;
+            *) echo "ERROR: unsupported package manager: $pm" >&2; exit 1 ;;
+          esac
+          cache_pm=""
+          case "$pm" in
+            npm) [[ -f "package-lock.json" ]] && cache_pm="npm" ;;
+            pnpm) [[ -f "pnpm-lock.yaml" ]] && cache_pm="pnpm" ;;
+            yarn) [[ -f "yarn.lock" ]] && cache_pm="yarn" ;;
+          esac
+          echo "Detected package manager: $pm (cache: ${cache_pm:-none})"
+          echo "name=$pm" >> "$GITHUB_OUTPUT"
+          echo "cache=$cache_pm" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: steps.pm.outputs.name == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Bun
+        if: steps.pm.outputs.name == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node.js (npm / yarn / pnpm)
+        if: steps.pm.outputs.name != 'bun'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+          node-version-file: ${{ inputs.node-version-file != '' && format('{0}/{1}', inputs.working-directory, inputs.node-version-file) || '' }}
+          cache: ${{ steps.pm.outputs.cache }}
+
+      - name: Install dependencies
+        env:
+          PM: ${{ steps.pm.outputs.name }}
+        run: |
+          set -euo pipefail
+          case "$PM" in
+            npm)
+              if [[ -f "package-lock.json" ]]; then npm ci; else npm install; fi
+              ;;
+            pnpm)
+              if [[ -f "pnpm-lock.yaml" ]]; then pnpm install --frozen-lockfile; else pnpm install; fi
+              ;;
+            yarn)
+              if [[ -f "yarn.lock" ]]; then yarn install --frozen-lockfile; else yarn install; fi
+              ;;
+            bun)
+              if [[ -f "bun.lockb" || -f "bun.lock" ]]; then bun install --frozen-lockfile; else bun install; fi
+              ;;
+          esac
+
+      - name: Run quality checks
+        env:
+          PM: ${{ steps.pm.outputs.name }}
+          DO_LINT: ${{ inputs.run-lint }}
+          DO_TYPECHECK: ${{ inputs.run-typecheck }}
+          DO_TEST: ${{ inputs.run-test }}
+          DO_BUILD: ${{ inputs.run-build }}
+          LINT_SCRIPT: ${{ inputs.lint-script }}
+          TYPECHECK_SCRIPT: ${{ inputs.typecheck-script }}
+          TEST_SCRIPT: ${{ inputs.test-script }}
+          BUILD_SCRIPT: ${{ inputs.build-script }}
+          CI: "true"
+        run: |
+          set -euo pipefail
+          has_script() {
+            local script_name="$1"
+            node -e '
+              const fs = require("fs");
+              const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+              const name = process.argv[1];
+              process.exit(pkg.scripts && Object.prototype.hasOwnProperty.call(pkg.scripts, name) ? 0 : 1);
+            ' "$script_name"
+          }
+          run_script() {
+            local script_name="$1"
+            if ! has_script "$script_name"; then
+              echo "Skipping missing script: $script_name"
+              return 0
+            fi
+            echo "=== Running script: $script_name ($PM) ==="
+            case "$PM" in
+              npm) npm run "$script_name" ;;
+              pnpm) pnpm run "$script_name" ;;
+              yarn) yarn "$script_name" ;;
+              bun) bun run "$script_name" ;;
+            esac
+          }
+
+          if [[ "$DO_LINT" == "true" ]]; then run_script "$LINT_SCRIPT"; fi
+          if [[ "$DO_TYPECHECK" == "true" ]]; then run_script "$TYPECHECK_SCRIPT"; fi
+          if [[ "$DO_TEST" == "true" ]]; then run_script "$TEST_SCRIPT"; fi
+          if [[ "$DO_BUILD" == "true" ]]; then run_script "$BUILD_SCRIPT"; fi

@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ci-commons — Control Center</title>
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --surface: #14161b;
+      --surface-2: #1c1f26;
+      --border: #272b35;
+      --text: #eef0f4;
+      --muted: #9aa3b2;
+      --accent: #e5a93c;
+      --accent-ink: #111214;
+      --ok: #3fb97a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 24px 72px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 36px);
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 8px 0 0;
+      color: var(--muted);
+      max-width: 60ch;
+      font-size: 15px;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 28px 0 36px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+
+    .btn:hover {
+      border-color: #3a404f;
+      background: var(--surface-2);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #f0b951;
+      border-color: #f0b951;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .step h2 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .step p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .builder {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+
+    .builder h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .builder > p {
+      margin: 0 0 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-family: var(--mono);
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+    }
+
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin: 14px 0 20px;
+    }
+
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      color: var(--text);
+      margin: 0;
+      font-family: var(--sans);
+      cursor: pointer;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+
+    .tab {
+      padding: 8px 12px;
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+    }
+
+    .tab.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+
+    .code-box {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+
+    pre {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #dce2ec;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .copy-btn.copied {
+      border-color: var(--ok);
+      color: var(--ok);
+    }
+
+    footer {
+      margin-top: 32px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">kage-art / ci-commons</div>
+        <h1>One-Place CI/CD Control Center</h1>
+        <p class="subtitle">
+          Roll out reusable, SHA-pinned GitHub Actions workflows, security scans, Dependabot,
+          and branch protection across your repositories from a single browser tab.
+        </p>
+      </div>
+    </header>
+
+    <div class="actions-row">
+      <a class="btn btn-primary" href="https://github.com/kage-art/ci-commons/actions/workflows/rollout.yml" target="_blank" rel="noreferrer">
+        Run 1-Click Rollout
+      </a>
+      <a class="btn" href="https://github.com/kage-art/ci-commons/edit/main/repos.json" target="_blank" rel="noreferrer">
+        Edit repos.json
+      </a>
+      <a class="btn" href="https://github.com/kage-art/ci-commons/settings/secrets/actions/new" target="_blank" rel="noreferrer">
+        Set CI_ROLLOUT_TOKEN
+      </a>
+      <a class="btn" href="https://github.com/kage-art/ci-commons/actions" target="_blank" rel="noreferrer">
+        View Runs
+      </a>
+    </div>
+
+    <section class="steps">
+      <article class="step">
+        <div class="step-num">01 / ONE-TIME</div>
+        <h2>Add CI_ROLLOUT_TOKEN</h2>
+        <p>Create a fine-grained PAT with Contents, Pull requests, and Workflows (write) plus optional Administration (for branch protection). Save it once in repo secrets.</p>
+      </article>
+      <article class="step">
+        <div class="step-num">02 / ONE FILE</div>
+        <h2>Toggle repos in repos.json</h2>
+        <p>Flip <code>"enabled": true</code> on any repo in <code>repos.json</code> directly in GitHub's web editor and commit. Rollout syncs all enabled repos automatically.</p>
+      </article>
+      <article class="step">
+        <div class="step-num">03 / ONE CLICK</div>
+        <h2>Or dispatch anytime</h2>
+        <p>Open Actions → <strong>Rollout CI/CD to Repos</strong> → <strong>Run workflow</strong> to target <code>manifest</code>, <code>single</code>, <code>all-missing</code>, or <code>all</code>.</p>
+      </article>
+    </section>
+
+    <section class="builder">
+      <h2>Config &amp; Snippet Generator</h2>
+      <p>Generate the exact config entry, caller workflow, or CLI command to copy in one click.</p>
+
+      <div class="grid">
+        <div>
+          <label for="repo">Repository (owner/repo)</label>
+          <input id="repo" type="text" value="kage-art/VaporLink" />
+        </div>
+        <div>
+          <label for="profile">Profile</label>
+          <select id="profile">
+            <option value="auto">auto (detect stack)</option>
+            <option value="node" selected>node (JS/TS)</option>
+            <option value="python">python</option>
+            <option value="pages">pages (GitHub Pages)</option>
+            <option value="docker">docker (GHCR + Trivy)</option>
+            <option value="release">release (tag releases)</option>
+          </select>
+        </div>
+        <div>
+          <label for="mode">Delivery Mode</label>
+          <select id="mode">
+            <option value="pr" selected>pr (open Pull Request)</option>
+            <option value="direct">direct (push to default branch)</option>
+          </select>
+        </div>
+        <div>
+          <label for="ref">ci-commons Ref</label>
+          <input id="ref" type="text" value="main" />
+        </div>
+      </div>
+
+      <div class="checks">
+        <label class="check"><input id="security" type="checkbox" checked /> security.yml</label>
+        <label class="check"><input id="release" type="checkbox" /> release.yml</label>
+        <label class="check"><input id="dependabot" type="checkbox" checked /> dependabot.yml</label>
+        <label class="check"><input id="protect" type="checkbox" /> branch protection</label>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="json" type="button">repos.json entry</button>
+        <button class="tab" data-tab="yaml" type="button">Caller YAML</button>
+        <button class="tab" data-tab="gh" type="button">gh 1-Click Trigger</button>
+        <button class="tab" data-tab="cli" type="button">Local CLI</button>
+      </div>
+
+      <div class="code-box">
+        <button class="copy-btn" id="copyBtn" type="button">Copy</button>
+        <pre id="output"></pre>
+      </div>
+    </section>
+
+    <footer>
+      <span>No tokens are ever stored or sent by this page.</span>
+      <a href="https://github.com/kage-art/ci-commons" target="_blank" rel="noreferrer">View repository on GitHub</a>
+    </footer>
+  </main>
+
+  <script>
+    const els = {
+      repo: document.getElementById("repo"),
+      profile: document.getElementById("profile"),
+      mode: document.getElementById("mode"),
+      ref: document.getElementById("ref"),
+      security: document.getElementById("security"),
+      release: document.getElementById("release"),
+      dependabot: document.getElementById("dependabot"),
+      protect: document.getElementById("protect"),
+      output: document.getElementById("output"),
+      copyBtn: document.getElementById("copyBtn"),
+    };
+    let activeTab = "json";
+
+    const wfMap = {
+      auto: "auto-ci.yml",
+      node: "node-ci.yml",
+      python: "python-ci.yml",
+      pages: "static-pages.yml",
+      docker: "docker.yml",
+      release: "release.yml",
+    };
+
+    function render() {
+      const repo = (els.repo.value || "kage-art/my-repo").trim();
+      const profile = els.profile.value;
+      const mode = els.mode.value;
+      const ref = (els.ref.value || "main").trim();
+      const security = els.security.checked;
+      const release = els.release.checked;
+      const dependabot = els.dependabot.checked;
+      const protect = els.protect.checked;
+
+      let text = "";
+      if (activeTab === "json") {
+        text = JSON.stringify({
+          name: repo,
+          profile,
+          mode,
+          ref,
+          security,
+          release,
+          dependabot,
+          branch_protection: protect,
+          enabled: true,
+        }, null, 2);
+      } else if (activeTab === "yaml") {
+        const perms = profile === "pages"
+          ? "      contents: read\n      pages: write\n      id-token: write"
+          : profile === "docker"
+          ? "      contents: read\n      packages: write"
+          : profile === "release"
+          ? "      contents: write"
+          : profile === "auto"
+          ? "      actions: read\n      contents: read\n      pull-requests: read\n      security-events: write"
+          : "      contents: read";
+        text = `name: CI\n\non:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  pipeline:\n    uses: kage-art/ci-commons/.github/workflows/${wfMap[profile]}@${ref}\n    permissions:\n${perms}`;
+        if (profile === "auto") text += "\n    secrets: inherit";
+      } else if (activeTab === "gh") {
+        text = [
+          "gh workflow run rollout.yml --repo kage-art/ci-commons \\",
+          "  -f target_mode=single \\",
+          `  -f target_repo=${repo} \\`,
+          `  -f profile=${profile} \\`,
+          `  -f include_security=${security} \\`,
+          `  -f include_release=${release} \\`,
+          `  -f include_dependabot=${dependabot} \\`,
+          `  -f apply_branch_protection=${protect} \\`,
+          `  -f delivery_mode=${mode} \\`,
+          `  -f ref=${ref} \\`,
+          "  -f dry_run=false",
+        ].join("\n");
+      } else {
+        const psFlags = [
+          security ? "-IncludeSecurity" : "",
+          release ? "-IncludeRelease" : "",
+          dependabot ? "-IncludeDependabot" : "",
+        ].filter(Boolean).join(" ");
+        const shFlags = [
+          security ? "--security" : "",
+          release ? "--release" : "",
+          dependabot ? "--dependabot" : "",
+        ].filter(Boolean).join(" ");
+        text = `# PowerShell\n.\\scripts\\bootstrap-ci.ps1 -TargetRepo "C:\\path\\to\\repo" -Profile ${profile} -Ref ${ref} ${psFlags}\n\n# Bash\n./scripts/bootstrap-ci.sh /path/to/repo ${profile} --ref ${ref} ${shFlags}`;
+      }
+      els.output.textContent = text;
+    }
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTab = btn.dataset.tab;
+        render();
+      });
+    });
+
+    Object.values(els).forEach((el) => {
+      if (el.tagName === "INPUT" || el.tagName === "SELECT") {
+        el.addEventListener("input", render);
+        el.addEventListener("change", render);
+      }
+    });
+
+    els.copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(els.output.textContent);
+      els.copyBtn.textContent = "Copied";
+      els.copyBtn.classList.add("copied");
+      setTimeout(() => {
+        els.copyBtn.textContent = "Copy";
+        els.copyBtn.classList.remove("copied");
+      }, 1500);
+    });
+
+    render();
+  </script>
+</body>
+</html>

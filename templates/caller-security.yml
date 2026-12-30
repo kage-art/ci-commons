@@ -1,0 +1,32 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    uses: kage-art/ci-commons/.github/workflows/security.yml@main
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      security-events: write
+    with:
+      enable-gitleaks: true
+      enable-dependency-review: true
+      # Flip to true if GitHub Code Scanning is enabled on your repo:
+      enable-codeql: false
+      codeql-language: "javascript-typescript"
+    secrets: inherit
